@@ -5,6 +5,7 @@ const FROM = "Tiny Tilt Therapy <noreply@tinytilttherapy.com>";
 export interface DeliveryFile {
   label: string;
   url: string;
+  ext: string; // file extension without the dot, e.g. "pdf" or "docx"
 }
 
 export interface DeliveryItem {
@@ -48,8 +49,8 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function safeFilename(label: string): string {
-  return (label.replace(/[^a-z0-9 _-]/gi, "").trim() || "download") + ".pdf";
+function safeFilename(label: string, ext: string): string {
+  return (label.replace(/[^a-z0-9 _-]/gi, "").trim() || "download") + "." + ext;
 }
 
 function wrap(title: string, bodyHtml: string): string {
@@ -112,7 +113,7 @@ export async function sendDeliveryEmail(
   ].join("\n");
 
   const attachments = opts.attach
-    ? items.flatMap((item) => item.files.map((f) => ({ path: f.url, filename: safeFilename(f.label) })))
+    ? items.flatMap((item) => item.files.map((f) => ({ path: f.url, filename: safeFilename(f.label, f.ext) })))
     : [];
 
   const subject = opts.isResend ? "Your Tiny Tilt Therapy downloads" : "Your Tiny Tilt Therapy purchase";

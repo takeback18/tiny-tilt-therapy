@@ -1,6 +1,7 @@
 // How the store page is laid out. Prices and paid products live in the store
-// worker (store-worker/products.sql); this file only decides grouping and the
-// free downloads, so changes here need a site push, not a worker deploy.
+// worker (store-worker/products.sql); this file only decides grouping, order,
+// license lines and the free downloads, so changes here need a site push, not
+// a worker deploy.
 
 // Free guides: served straight from /public, no checkout or email.
 // To add one: put the PDF in public/free/ and its cover in public/covers/.
@@ -21,22 +22,59 @@ export const FREE_GUIDES: FreeGuide[] = [
   },
 ]
 
-// Sections for paid products, shown in this order. Each lists product ids from
-// products.sql. Any active product not listed here shows under "More guides",
-// so a new product never disappears just because it wasn't added here.
-export interface StoreSection {
+// A section item is either one product id, or a "choice" card that sells the
+// same thing in versions (one Buy button per option, e.g. Left / Right).
+// A choice card uses the first option's description, cover and price.
+export interface ChoiceItem {
   title: string
-  productIds: string[]
+  hint: string
+  options: { label: string; productId: string }[]
 }
 
+export type SectionItem = string | ChoiceItem
+
+export interface StoreSection {
+  title: string
+  intro: string
+  license: string // shown on every card in the section
+  items: SectionItem[]
+}
+
+// Sections for paid products, shown in this order. Any active product not
+// listed here shows under "More guides", so a new product never disappears.
 export const STORE_SECTIONS: StoreSection[] = [
   {
-    title: 'Torticollis',
-    productIds: ['torticollis-hep', 'torticollis-hep-bundle'],
+    title: 'Parents & Caregivers',
+    intro: 'Home programs and play guides to use with your baby between therapy visits.',
+    license: 'Personal use for one family; not licensed for clinical distribution.',
+    items: [
+      {
+        title: 'Torticollis HEP (Left or Right)',
+        hint: "Choose the side that matches your baby's torticollis.",
+        options: [
+          { label: 'Left', productId: 'cg-hep-left' },
+          { label: 'Right', productId: 'cg-hep-right' },
+        ],
+      },
+      'cg-standing',
+      'cg-sitting',
+      'cg-hep-bundle',
+    ],
   },
   {
-    title: 'Gross Motor Playbooks',
-    productIds: ['gross-motor-playbook', 'gross-motor-playbook-bundle'],
+    title: 'Therapists & Clinicians',
+    intro: 'Unbranded evaluation and home program resources for pediatric therapists.',
+    license: "Licensed for use within one clinic; unlimited copies for that clinic's patients.",
+    items: [
+      'cl-eval',
+      'cl-eval-word',
+      'cl-hep',
+      'cl-standing',
+      'cl-sitting',
+      'cl-hep-bundle',
+      'cl-starter',
+      'cl-complete',
+    ],
   },
 ]
 

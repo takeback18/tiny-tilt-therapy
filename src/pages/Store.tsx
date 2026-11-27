@@ -25,23 +25,53 @@ function formatPrice(cents: number): string {
   return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 }
 
-// Groups products into the sections from storeCatalog.ts, in that order.
-// Products not listed in any section go into a final "More guides" section.
-function groupProducts(products: Product[]): { title: string; products: Product[] }[] {
+// One card on the page: a single product, or a choice card (e.g. Left / Right)
+// with one Buy button per option.
+interface Card {
+  key: string
+  title: string
+  hint?: string
+  main: Product // supplies description, cover and price
+  options: { label: string; product: Product }[]
+}
+
+interface Group {
+  title: string
+  intro?: string
+  license?: string
+  cards: Card[]
+}
+
+// Builds the sections from storeCatalog.ts, in that order. Products not listed
+// in any section go into a final "More guides" section.
+function buildGroups(products: Product[]): Group[] {
   const byId = new Map(products.map((p) => [p.id, p]))
   const listed = new Set<string>()
-  const groups = STORE_SECTIONS.map((section) => {
-    const items = section.productIds.flatMap((id) => {
-      const product = byId.get(id)
-      if (!product) return []
-      listed.add(id)
-      return [product]
+  const single = (p: Product): Card => ({ key: p.id, title: p.name, main: p, options: [{ label: 'Buy', product: p }] })
+
+  const groups: Group[] = STORE_SECTIONS.map((section) => {
+    const cards = section.items.flatMap((item): Card[] => {
+      if (typeof item === 'string') {
+        const product = byId.get(item)
+        if (!product) return []
+        listed.add(item)
+        return [single(product)]
+      }
+      const options = item.options.flatMap((o) => {
+        const product = byId.get(o.productId)
+        if (!product) return []
+        listed.add(o.productId)
+        return [{ label: o.label, product }]
+      })
+      if (options.length === 0) return []
+      return [{ key: item.title, title: item.title, hint: item.hint, main: options[0].product, options }]
     })
-    return { title: section.title, products: items }
+    return { title: section.title, intro: section.intro, license: section.license, cards }
   })
+
   const others = products.filter((p) => !listed.has(p.id))
-  if (others.length > 0) groups.push({ title: OTHER_SECTION_TITLE, products: others })
-  return groups.filter((g) => g.products.length > 0)
+  if (others.length > 0) groups.push({ title: OTHER_SECTION_TITLE, cards: others.map(single) })
+  return groups.filter((g) => g.cards.length > 0)
 }
 
 export default function Store() {
@@ -100,7 +130,7 @@ export default function Store() {
             </span>
             <h1 className="text-3xl sm:text-4xl font-bold text-gray-800 mb-4">Downloadable Guides</h1>
             <p className="text-gray-600 max-w-xl mx-auto leading-relaxed">
-              PDF guides made by our therapists. After you buy, we email the files straight to you.
+              Guides and resources made by our therapists, for families and for clinicians. After you buy, we email the files straight to you.
             </p>
             <p className="text-sm text-gray-500 mt-3">
               Already bought something?{' '}
@@ -188,42 +218,53 @@ export default function Store() {
               <p className="text-sm">Check back soon.</p>
             </div>
           ) : (
-            groupProducts(products).map((group) => (
+            buildGroups(products).map((group) => (
               <section key={group.title} className="mb-14 last:mb-0">
-                <h2 className="text-xl font-semibold text-gray-800 mb-6">{group.title}</h2>
-                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                  {group.products.map((product) => (
+                <h2 className="text-xl font-semibold text-gray-800 mb-1">{group.title}</h2>
+                {group.intro && <p className="text-sm text-gray-500 mb-6">{group.intro}</p>}
+                <div className={`grid gap-6 sm:grid-cols-2 lg:grid-cols-3 ${group.intro ? '' : 'mt-5'}`}>
+                  {group.cards.map((card) => (
                     <div
-                      key={product.id}
+                      key={card.key}
                       className="bg-white rounded-2xl border-2 border-sage-100 shadow-sm overflow-hidden flex flex-col"
                     >
-                      {product.image_url && (
+                      {card.main.image_url && (
                         <img
-                          src={product.image_url}
-                          alt={product.name}
+                          src={card.main.image_url}
+                          alt={card.title}
                           className="w-full h-48 object-contain bg-gray-50"
                         />
                       )}
                       <div className="p-6 flex flex-col flex-1">
-                        <h3 className="font-semibold text-gray-800 mb-2">{product.name}</h3>
-                        <p className="text-gray-500 text-sm leading-relaxed mb-4 flex-1">{product.description}</p>
-                        <div className="flex items-center justify-between">
+                        <h3 className="font-semibold text-gray-800 mb-2">{card.title}</h3>
+                        <p className="text-gray-500 text-sm leading-relaxed mb-3">{card.main.description}</p>
+                        {group.license && (
+                          <p className="text-xs text-gray-400 italic leading-relaxed mb-4">{group.license}</p>
+                        )}
+                        <div className="flex-1" />
+                        {card.hint && <p className="text-sm text-gray-600 mb-2">{card.hint}</p>}
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
                           <span className="flex items-baseline gap-2">
-                            {product.original_price_cents != null && (
+                            {card.main.original_price_cents != null && (
                               <span className="text-sm text-gray-400 line-through">
-                                {formatPrice(product.original_price_cents)}
+                                {formatPrice(card.main.original_price_cents)}
                               </span>
                             )}
-                            <span className="text-lg font-bold text-sage-600">{formatPrice(product.price_cents)}</span>
+                            <span className="text-lg font-bold text-sage-600">{formatPrice(card.main.price_cents)}</span>
                           </span>
-                          <button
-                            onClick={() => handleBuy(product)}
-                            disabled={buyingId === product.id}
-                            className="inline-flex items-center gap-2 bg-sage-500 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-sage-600 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                          >
-                            <FiShoppingBag size={16} />
-                            {buyingId === product.id ? 'Redirecting…' : 'Buy'}
-                          </button>
+                          <span className="flex gap-2">
+                            {card.options.map(({ label, product }) => (
+                              <button
+                                key={product.id}
+                                onClick={() => handleBuy(product)}
+                                disabled={buyingId !== null}
+                                className="inline-flex items-center gap-2 bg-sage-500 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-sage-600 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                              >
+                                <FiShoppingBag size={16} />
+                                {buyingId === product.id ? 'Redirecting…' : label}
+                              </button>
+                            ))}
+                          </span>
                         </div>
                       </div>
                     </div>

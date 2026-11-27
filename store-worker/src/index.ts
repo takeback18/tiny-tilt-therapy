@@ -10,6 +10,18 @@ import { applySale, getActiveSale } from "./sale";
 const ALLOWED_ORIGINS = ["https://tinytilttherapy.com", "https://www.tinytilttherapy.com", "http://localhost:5173"];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Store files are PDFs except the editable Word evaluation. The extension of the
+// R2 key decides the download's file type and name.
+const CONTENT_TYPES: Record<string, string> = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+function fileExt(r2Key: string): string {
+  const ext = r2Key.split(".").pop()?.toLowerCase() ?? "";
+  return ext in CONTENT_TYPES ? ext : "pdf";
+}
+
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("Origin") ?? "";
   const allowOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
@@ -69,6 +81,7 @@ async function buildDeliveryItems(env: Env, purchases: PurchaseRow[], apiOrigin:
       productName: product.name,
       files: files.results.map((f) => ({
         label: f.label,
+        ext: fileExt(f.r2_key),
         url: `${apiOrigin}/download/${encodeURIComponent(purchase.download_token)}/${encodeURIComponent(f.id)}`,
       })),
     });
@@ -242,10 +255,11 @@ async function handleDownload(request: Request, env: Env, token: string, fileId:
   if (!object) return new Response("File not found.", { status: 404 });
 
   const safeName = file.label.replace(/[^a-z0-9 _-]/gi, "").trim() || "download";
+  const ext = fileExt(file.r2_key);
   return new Response(object.body, {
     headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${safeName}.pdf"`,
+      "Content-Type": CONTENT_TYPES[ext],
+      "Content-Disposition": `attachment; filename="${safeName}.${ext}"`,
       "Cache-Control": "private, no-store",
     },
   });
