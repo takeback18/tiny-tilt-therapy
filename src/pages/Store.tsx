@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { FiShoppingBag } from 'react-icons/fi'
+import { FiDownload, FiShoppingBag } from 'react-icons/fi'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import { STORE_WORKER_URL } from '../storeConfig'
+import { FREE_GUIDES, OTHER_SECTION_TITLE, STORE_SECTIONS } from '../storeCatalog'
 
 interface Product {
   id: string
@@ -15,6 +16,25 @@ interface Product {
 
 function formatPrice(cents: number): string {
   return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+}
+
+// Groups products into the sections from storeCatalog.ts, in that order.
+// Products not listed in any section go into a final "More guides" section.
+function groupProducts(products: Product[]): { title: string; products: Product[] }[] {
+  const byId = new Map(products.map((p) => [p.id, p]))
+  const listed = new Set<string>()
+  const groups = STORE_SECTIONS.map((section) => {
+    const items = section.productIds.flatMap((id) => {
+      const product = byId.get(id)
+      if (!product) return []
+      listed.add(id)
+      return [product]
+    })
+    return { title: section.title, products: items }
+  })
+  const others = products.filter((p) => !listed.has(p.id))
+  if (others.length > 0) groups.push({ title: OTHER_SECTION_TITLE, products: others })
+  return groups.filter((g) => g.products.length > 0)
 }
 
 export default function Store() {
@@ -97,6 +117,41 @@ export default function Store() {
 
           {errorMsg && <p className="text-center text-sm text-red-500 mb-8">{errorMsg}</p>}
 
+          {FREE_GUIDES.length > 0 && (
+            <section className="mb-14">
+              <h2 className="text-xl font-semibold text-gray-800 mb-1">Free downloads</h2>
+              <p className="text-sm text-gray-500 mb-6">No checkout needed. Just download and print.</p>
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {FREE_GUIDES.map((guide) => (
+                  <div
+                    key={guide.file}
+                    className="relative bg-white rounded-2xl border-2 border-sage-300 shadow-sm overflow-hidden flex flex-col"
+                  >
+                    <span className="absolute top-3 left-3 bg-sage-500 text-white text-xs font-bold uppercase tracking-wide px-3 py-1 rounded-full shadow">
+                      Free
+                    </span>
+                    <img src={guide.image} alt={guide.title} className="w-full h-48 object-contain bg-gray-50" />
+                    <div className="p-6 flex flex-col flex-1">
+                      <h3 className="font-semibold text-gray-800 mb-2">{guide.title}</h3>
+                      <p className="text-gray-500 text-sm leading-relaxed mb-4 flex-1">{guide.description}</p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-lg font-bold text-sage-600">Free</span>
+                        <a
+                          href={guide.file}
+                          download
+                          className="inline-flex items-center gap-2 bg-sage-500 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-sage-600 transition-colors"
+                        >
+                          <FiDownload size={16} />
+                          Download
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {loading ? (
             <p className="text-center text-gray-400">Loading…</p>
           ) : products.length === 0 ? (
@@ -105,37 +160,42 @@ export default function Store() {
               <p className="text-sm">Check back soon.</p>
             </div>
           ) : (
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {products.map((product) => (
-                <div
-                  key={product.id}
-                  className="bg-white rounded-2xl border-2 border-sage-100 shadow-sm overflow-hidden flex flex-col"
-                >
-                  {product.image_url && (
-                    <img
-                      src={product.image_url}
-                      alt={product.name}
-                      className="w-full h-48 object-contain bg-gray-50"
-                    />
-                  )}
-                  <div className="p-6 flex flex-col flex-1">
-                    <h3 className="font-semibold text-gray-800 mb-2">{product.name}</h3>
-                    <p className="text-gray-500 text-sm leading-relaxed mb-4 flex-1">{product.description}</p>
-                    <div className="flex items-center justify-between">
-                      <span className="text-lg font-bold text-sage-600">{formatPrice(product.price_cents)}</span>
-                      <button
-                        onClick={() => handleBuy(product)}
-                        disabled={buyingId === product.id}
-                        className="inline-flex items-center gap-2 bg-sage-500 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-sage-600 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                      >
-                        <FiShoppingBag size={16} />
-                        {buyingId === product.id ? 'Redirecting…' : 'Buy'}
-                      </button>
+            groupProducts(products).map((group) => (
+              <section key={group.title} className="mb-14 last:mb-0">
+                <h2 className="text-xl font-semibold text-gray-800 mb-6">{group.title}</h2>
+                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.products.map((product) => (
+                    <div
+                      key={product.id}
+                      className="bg-white rounded-2xl border-2 border-sage-100 shadow-sm overflow-hidden flex flex-col"
+                    >
+                      {product.image_url && (
+                        <img
+                          src={product.image_url}
+                          alt={product.name}
+                          className="w-full h-48 object-contain bg-gray-50"
+                        />
+                      )}
+                      <div className="p-6 flex flex-col flex-1">
+                        <h3 className="font-semibold text-gray-800 mb-2">{product.name}</h3>
+                        <p className="text-gray-500 text-sm leading-relaxed mb-4 flex-1">{product.description}</p>
+                        <div className="flex items-center justify-between">
+                          <span className="text-lg font-bold text-sage-600">{formatPrice(product.price_cents)}</span>
+                          <button
+                            onClick={() => handleBuy(product)}
+                            disabled={buyingId === product.id}
+                            className="inline-flex items-center gap-2 bg-sage-500 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-sage-600 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                          >
+                            <FiShoppingBag size={16} />
+                            {buyingId === product.id ? 'Redirecting…' : 'Buy'}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </section>
+            ))
           )}
         </div>
       </main>
