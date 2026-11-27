@@ -11,7 +11,14 @@ interface Product {
   name: string
   description: string
   price_cents: number
+  original_price_cents?: number | null
   image_url: string | null
+}
+
+interface Sale {
+  label: string
+  percent_off: number
+  ends_at: string
 }
 
 function formatPrice(cents: number): string {
@@ -42,6 +49,7 @@ export default function Store() {
   const purchased = searchParams.get('purchase') === 'success'
 
   const [products, setProducts] = useState<Product[]>([])
+  const [sale, setSale] = useState<Sale | null>(null)
   const [loading, setLoading] = useState(() => Boolean(STORE_WORKER_URL))
   const [errorMsg, setErrorMsg] = useState(() => (STORE_WORKER_URL ? '' : 'Store is not configured yet.'))
   const [buyingId, setBuyingId] = useState<string | null>(null)
@@ -52,8 +60,9 @@ export default function Store() {
     async function load() {
       try {
         const res = await fetch(`${STORE_WORKER_URL}/products`)
-        const data = (await res.json()) as { products: Product[] }
+        const data = (await res.json()) as { products: Product[]; sale?: Sale | null }
         setProducts(data.products ?? [])
+        setSale(data.sale ?? null)
       } catch {
         setErrorMsg('Could not load products right now. Please try again later.')
       } finally {
@@ -116,6 +125,25 @@ export default function Store() {
           )}
 
           {errorMsg && <p className="text-center text-sm text-red-500 mb-8">{errorMsg}</p>}
+
+          {sale && (
+            <div className="bg-sage-600 text-white rounded-2xl p-5 text-center max-w-xl mx-auto mb-10 shadow-sm">
+              <p className="text-lg font-bold">
+                {sale.label} Sale: {sale.percent_off}% off all guides
+              </p>
+              <p className="text-sm text-white/90 mt-1">
+                Prices below already include the discount. Ends{' '}
+                {new Date(new Date(sale.ends_at).getTime() - 60_000).toLocaleString('en-US', {
+                  weekday: 'long',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  timeZone: 'America/New_York',
+                  timeZoneName: 'short',
+                })}
+                .
+              </p>
+            </div>
+          )}
 
           {FREE_GUIDES.length > 0 && (
             <section className="mb-14">
@@ -180,7 +208,14 @@ export default function Store() {
                         <h3 className="font-semibold text-gray-800 mb-2">{product.name}</h3>
                         <p className="text-gray-500 text-sm leading-relaxed mb-4 flex-1">{product.description}</p>
                         <div className="flex items-center justify-between">
-                          <span className="text-lg font-bold text-sage-600">{formatPrice(product.price_cents)}</span>
+                          <span className="flex items-baseline gap-2">
+                            {product.original_price_cents != null && (
+                              <span className="text-sm text-gray-400 line-through">
+                                {formatPrice(product.original_price_cents)}
+                              </span>
+                            )}
+                            <span className="text-lg font-bold text-sage-600">{formatPrice(product.price_cents)}</span>
+                          </span>
                           <button
                             onClick={() => handleBuy(product)}
                             disabled={buyingId === product.id}

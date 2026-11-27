@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import type { Env, ProductFileRow, ProductRow, PurchaseRow } from "./types";
 import { sendDeliveryEmail, type DeliveryItem } from "./email";
+import { applySale, getActiveSale } from "./sale";
 
 // No accounts or logins. Buyers pay through Stripe Checkout (which collects
 // their email), the webhook records the purchase and emails the files, and
@@ -85,8 +86,18 @@ function canAttach(env: Env): boolean {
 async function handleListProducts(request: Request, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
     "SELECT id, name, description, price_cents, image_url FROM products WHERE active = 1",
-  ).all();
-  return jsonResponse(request, { products: results });
+  ).all<Pick<ProductRow, "id" | "name" | "description" | "price_cents" | "image_url">>();
+  // During a sale, price_cents is the sale price and original_price_cents the regular one.
+  const sale = getActiveSale();
+  const products = results.map((p) => ({
+    ...p,
+    price_cents: applySale(p.price_cents, sale),
+    original_price_cents: sale ? p.price_cents : null,
+  }));
+  return jsonResponse(request, {
+    products,
+    sale: sale ? { label: sale.label, percent_off: sale.percentOff, ends_at: sale.endsAt } : null,
+  });
 }
 
 async function handleCheckout(request: Request, env: Env, productId: string): Promise<Response> {
@@ -95,6 +106,7 @@ async function handleCheckout(request: Request, env: Env, productId: string): Pr
     .first<ProductRow>();
   if (!product) return jsonResponse(request, { error: "Product not found" }, 404);
 
+  const sale = getActiveSale();
   const stripe = getStripe(env);
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -103,8 +115,11 @@ async function handleCheckout(request: Request, env: Env, productId: string): Pr
       {
         price_data: {
           currency: "usd",
-          product_data: { name: product.name },
-          unit_amount: product.price_cents,
+          product_data: {
+            name: product.name,
+            ...(sale ? { description: `${sale.label}: ${sale.percentOff}% off` } : {}),
+          },
+          unit_amount: applySale(product.price_cents, sale),
         },
         quantity: 1,
       },
