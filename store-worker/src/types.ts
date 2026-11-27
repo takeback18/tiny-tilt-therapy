@@ -4,6 +4,7 @@ export interface Env {
   ENVIRONMENT: string;
   SITE_URL: string;
   API_URL: string;
+  NOTIFY_EMAIL: string;
   STRIPE_SECRET_KEY: string;
   STRIPE_WEBHOOK_SECRET: string;
   RESEND_API_KEY: string;

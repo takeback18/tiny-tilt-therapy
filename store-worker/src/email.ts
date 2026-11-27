@@ -119,3 +119,18 @@ export async function sendDeliveryEmail(
   const subject = opts.isResend ? "Your Tiny Tilt Therapy downloads" : "Your Tiny Tilt Therapy purchase";
   await sendEmail(env, to, subject, html, text, attachments);
 }
+
+// Tells the Tiny Tilt inbox that someone gave their email for a free download.
+export async function sendSignupNotification(
+  env: Env,
+  signup: { email: string; guide: string },
+): Promise<void> {
+  const html = wrap(
+    "New free download signup",
+    `<p style="line-height:1.6"><strong>Email:</strong> <a href="mailto:${escapeHtml(signup.email)}">${escapeHtml(signup.email)}</a><br>
+     <strong>Downloaded:</strong> ${escapeHtml(signup.guide)}</p>
+     <p style="color:#888;font-size:13px;line-height:1.6">Also saved in the store database (free_signups table).</p>`,
+  );
+  const text = `New free download signup\nEmail: ${signup.email}\nDownloaded: ${signup.guide}`;
+  await sendEmail(env, env.NOTIFY_EMAIL, `Free download signup: ${signup.email}`, html, text);
+}

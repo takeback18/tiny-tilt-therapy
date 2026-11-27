@@ -7,6 +7,8 @@ compatibility_flags = ["nodejs_compat"]
 ENVIRONMENT = "production"
 SITE_URL = "https://tinytilttherapy.com"
 API_URL = "https://api.tinytilttherapy.com"
+# Inbox that gets a copy of every free-download signup (same inbox as the contact form).
+NOTIFY_EMAIL = "tinytilttherapy@gmail.com"
 
 [[d1_databases]]
 binding = "DB"

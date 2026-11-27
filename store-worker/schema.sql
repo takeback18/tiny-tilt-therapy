@@ -31,3 +31,17 @@ CREATE TABLE IF NOT EXISTS purchases (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_purchases_email ON purchases(email);
+
+-- Emails collected before a free download. No marketing consent is collected
+-- yet, so opt_in stays 0. opt_in and unsubscribed_at are there for when an
+-- opt-in box and unsubscribe link are added; only opt_in = 1 rows may get
+-- marketing emails.
+CREATE TABLE IF NOT EXISTS free_signups (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  guide TEXT NOT NULL,
+  opt_in INTEGER NOT NULL DEFAULT 0,
+  unsubscribed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_free_signups_email ON free_signups(email);

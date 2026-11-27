@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import type { Env, ProductFileRow, ProductRow, PurchaseRow } from "./types";
-import { sendDeliveryEmail, type DeliveryItem } from "./email";
+import { sendDeliveryEmail, sendSignupNotification, type DeliveryItem } from "./email";
 import { applySale, getActiveSale } from "./sale";
 
 // No accounts or logins. Buyers pay through Stripe Checkout (which collects
@@ -237,6 +237,37 @@ async function handleResendDownloads(request: Request, env: Env): Promise<Respon
   return jsonResponse(request, { ok: true });
 }
 
+// ---- free downloads (email first) ----
+
+// Saves the email, tells the Tiny Tilt inbox, then the site starts the download.
+// The free PDF itself is a public site file; this is a soft gate for collecting emails.
+async function handleFreeDownload(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase().slice(0, 320) : "";
+  const guide = typeof body.guide === "string" ? body.guide.trim().slice(0, 200) : "";
+  const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
+
+  if (!EMAIL_RE.test(email)) return jsonResponse(request, { error: "Please enter a valid email address." }, 400);
+  if (!guide) return jsonResponse(request, { error: "Missing guide." }, 400);
+  if (!turnstileToken) return jsonResponse(request, { error: "Please complete the CAPTCHA." }, 400);
+
+  const ok = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET, request.headers.get("CF-Connecting-IP"));
+  if (!ok) return jsonResponse(request, { error: "CAPTCHA verification failed. Please try again." }, 400);
+
+  await env.DB.prepare("INSERT INTO free_signups (id, email, guide, opt_in) VALUES (?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), email, guide, 0) // opt_in: no marketing consent collected yet
+    .run();
+
+  // The email is already saved, so don't block their download if the notification fails.
+  try {
+    await sendSignupNotification(env, { email, guide });
+  } catch (err) {
+    console.error("Signup notification failed for", email, err);
+  }
+
+  return jsonResponse(request, { ok: true });
+}
+
 // ---- downloads ----
 
 async function handleDownload(request: Request, env: Env, token: string, fileId: string): Promise<Response> {
@@ -283,6 +314,8 @@ export default {
         return await handleStripeWebhook(request, env);
       if (pathname === "/resend-downloads" && request.method === "POST")
         return await handleResendDownloads(request, env);
+      if (pathname === "/free-download" && request.method === "POST")
+        return await handleFreeDownload(request, env);
       if (pathname.startsWith("/download/") && request.method === "GET") {
         const [token, fileId] = pathname.slice("/download/".length).split("/").map(decodeURIComponent);
         if (token && fileId) return await handleDownload(request, env, token, fileId);
